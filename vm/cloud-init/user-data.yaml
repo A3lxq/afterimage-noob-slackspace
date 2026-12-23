@@ -24,6 +24,18 @@ chpasswd:
 ssh_pwauth: false
 disable_root: true
 
+# This build host's ISP hijacks/breaks plain-HTTP traffic to the default
+# Ubuntu mirrors (resolution failures / captive-portal redirects seen from
+# inside guest VMs) -- pin apt to the HTTPS mirrors explicitly rather than
+# relying on the default http:// mirror list.
+apt:
+  primary:
+    - arches: [default]
+      uri: https://archive.ubuntu.com/ubuntu
+  security:
+    - arches: [default]
+      uri: https://security.ubuntu.com/ubuntu
+
 package_update: true
 package_upgrade: false
 packages:
