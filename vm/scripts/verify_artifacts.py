@@ -14,7 +14,13 @@ Usage: python3 verify_artifacts.py <disk.img>
 Prints a JSON object {"1": "<flag>", ..., "10": "<flag>"} to stdout.
 """
 import json
+import os
+import re
 import sys
+
+FLAG_PREFIX = os.environ.get("FLAG_PREFIX", "HLC")
+FLAG_RE = re.compile(r"(" + re.escape(FLAG_PREFIX) + r"\{[0-9a-f]{10}\})")
+FLAG_RE_B = re.compile(rb"(" + re.escape(FLAG_PREFIX.encode()) + rb"\{[0-9a-f]{10}\})")
 
 SECTOR = 512
 RESERVED = 1
@@ -85,10 +91,9 @@ def main():
             size = int.from_bytes(e[28:32], "little")
             data = read_cluster(img, start_cluster)[:size]
             deleted_order.append(data.decode(errors="replace"))
-    import re
     flagnums_found = {}
     for text in deleted_order:
-        m = re.search(r"(HLC\{[0-9a-f]{10}\})", text)
+        m = FLAG_RE.search(text)
         if m:
             flagnums_found[len(flagnums_found) + 1] = m.group(1)
     for n in (1, 2, 3, 4):
@@ -105,7 +110,7 @@ def main():
             continue
         _e, start_cluster, _size, _attr = matches[0]
         full_cluster = read_cluster(img, start_cluster)
-        m = re.search(rb"(HLC\{[0-9a-f]{10}\})", full_cluster)
+        m = FLAG_RE_B.search(full_cluster)
         if m:
             slack_results.append(m.group(1).decode())
     for i, flag in enumerate(slack_results, start=5):
@@ -118,14 +123,14 @@ def main():
             start_cluster = int.from_bytes(e[26:28], "little")
             size = int.from_bytes(e[28:32], "little")
             data = read_cluster(img, start_cluster)[:size].decode(errors="replace")
-            m = re.search(r"(HLC\{[0-9a-f]{10}\})", data)
+            m = FLAG_RE.search(data)
             if m:
                 results["8"] = m.group(1)
 
     # Flag 9: volume label holds the raw 10 hex chars directly.
     if volume_label:
         hexpart = volume_label.strip()[:10]
-        results["9"] = f"HLC{{{hexpart}}}"
+        results["9"] = f"{FLAG_PREFIX}{{{hexpart}}}"
 
     # Flag 10: declared size 0 but a non-zero starting cluster --
     # read the cluster anyway.
@@ -135,7 +140,7 @@ def main():
         attr = e[11]
         if size == 0 and start_cluster != 0 and not (attr & 0x08) and e[0] != 0xE5:
             data = read_cluster(img, start_cluster)
-            m = re.search(rb"(HLC\{[0-9a-f]{10}\})", data)
+            m = FLAG_RE_B.search(data)
             if m:
                 results["10"] = m.group(1).decode()
 
